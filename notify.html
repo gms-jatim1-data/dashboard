@@ -16,6 +16,9 @@
   and sends both to the web app (Notif.js notifPost_). Opened from the Home Screen icon (iPhone), it also opens the dashboard.
   2026-11-17: a personal link from the Regional Pastor (?k=<64 characters>, valid 14 days) needs no code: one button.
   The manifest has no start_url, so on iPhone the Home Screen icon opens this same link (with its key).
+  2026-12-09: every step has a time limit. On some Wi-Fi networks the iPhone never gets an answer from Apple's push
+  service when it creates the sign-up (pushManager.subscribe inside Firebase getToken): it waited forever on
+  "Menunggu izin…". Mobile data works. Focus mode on iPhone hides the banners (they go to Notification Center).
 -->
 <script src="firebase-config.js"></script>
 <style>
@@ -99,17 +102,21 @@
   // The phone's background helper (service worker) must be running before Firebase asks for the phone's address:
   // on a first visit it is still starting, and Chrome then fails with "Subscription failed - no active Service Worker"
   // (owner, 2026-11-18). So wait for it (navigator.serviceWorker.ready), with a 10-second limit.
+  function limit(p, ms, err) {
+    return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error(err)); }, ms); })]);
+  }
+  var NO_ANSWER = 'HP ini tidak mendapat jawaban dari layanan notifikasi. Biasanya jaringan Wi-Fi memblokirnya: matikan Wi-Fi, pakai data seluler, lalu ketuk Aktifkan notifikasi lagi. Setelah aktif, Wi-Fi boleh dinyalakan lagi.';
   function setup() {
     if (!messaging) { firebase.initializeApp(self.FIREBASE_CONFIG); messaging = firebase.messaging(); }
     if (reg && reg.active) return Promise.resolve(reg);
-    return navigator.serviceWorker.register('firebase-messaging-sw.js').then(function () {
+    return limit(navigator.serviceWorker.register('firebase-messaging-sw.js'), 15000, NO_ANSWER).then(function () {
       return Promise.race([navigator.serviceWorker.ready,
         new Promise(function (_, no) { setTimeout(function () { no(new Error('Layanan notifikasi di HP ini belum siap. Tutup halaman ini, buka lagi, lalu coba sekali lagi.')); }, 10000); })]);
     }).then(function (r) { reg = r; return r; });
   }
   // Firebase's address for this phone; one retry after a short wait for a helper that was still starting.
   function phoneToken() {
-    var ask = function () { return setup().then(function (r) { return messaging.getToken({ vapidKey: self.FIREBASE_VAPID_KEY, serviceWorkerRegistration: r }); }); };
+    var ask = function () { return setup().then(function (r) { return limit(messaging.getToken({ vapidKey: self.FIREBASE_VAPID_KEY, serviceWorkerRegistration: r }), 40000, NO_ANSWER); }); };
     return ask().catch(function (e) {
       if (!/no active Service Worker|subscribe|AbortError/i.test(String(e && (e.message || e)))) throw e;
       return new Promise(function (ok) { setTimeout(ok, 2000); }).then(ask);
@@ -119,6 +126,7 @@
   function friendly(e) {
     var m = String(e && (e.code || '') + ' ' + (e.message || e));
     if (/storage error|QuotaExceeded|IndexedDB|indexedDB/i.test(m)) return 'Mode Penyamaran (Incognito) atau penyimpanan browser diblokir. Buka link ini di tab Chrome biasa, lalu coba lagi.';
+    if (m.indexOf(NO_ANSWER) >= 0) return NO_ANSWER;
     if (/push service|token-subscribe-failed|token-unsubscribe-failed|Registration failed|no active Service Worker|subscribe/i.test(m)) {
       return 'HP ini belum bisa mendaftar notifikasi. Coba: (1) buka link di aplikasi Chrome (bukan di dalam WhatsApp / Gmail), (2) perbarui Chrome dan Layanan Google Play, (3) matikan Penghemat Baterai / Data, lalu ketuk Aktifkan lagi. HP tanpa layanan Google (mis. Huawei baru) tidak bisa menerima notifikasi ini.';
     }
@@ -136,17 +144,18 @@
     var code = keyOf($('code').value);
     if (code.length !== 6 && code.length !== 64) return say('Masukkan kode 6 karakter dari Akun saya, atau tempel link aktivasi Anda.', 'err');
     $('on').disabled = true; say('Menunggu izin…');
-    Notification.requestPermission().then(function (p) {
+    limit(Notification.requestPermission(), 120000, 'Izin notifikasi belum dijawab. Ketuk Aktifkan notifikasi lagi, lalu pilih Izinkan.').then(function (p) {
       if (p !== 'granted') throw new Error('Izin notifikasi ditolak. Izinkan notifikasi untuk halaman ini di pengaturan browser, lalu coba lagi.');
       return phoneToken();
     }).then(function (token) {
       if (!token) throw new Error('HP ini belum bisa menerima notifikasi. Coba lagi.');
-      return post({ action: 'register', code: code, token: token, device: device() });
+      return limit(post({ action: 'register', code: code, token: token, device: device() }), 45000, 'Dashboard tidak menjawab. Periksa internet, lalu ketuk Aktifkan notifikasi lagi.');
     }).then(function (res) {
       if (!res.ok) throw new Error(res.error || 'Gagal mengaktifkan.');
       localStorage.setItem('gmsNotifOn', '1');
       $('off').classList.remove('hidden');
-      say('Notifikasi aktif' + (res.name ? ' untuk ' + res.name : '') + '. Anda bisa menutup halaman ini.', 'ok');
+      say('Notifikasi aktif' + (res.name ? ' untuk ' + res.name : '') + '. Anda bisa menutup halaman ini.' +
+        (ios ? ' Memakai Mode Fokus? Tambahkan GMS Jatim 1 ke aplikasi yang diizinkan (Pengaturan › Fokus), agar pengingat tetap muncul.' : ''), 'ok');
     }).catch(function (e) { console.warn(e); say(friendly(e), 'err'); })
       .then(function () { $('on').disabled = false; });
   });
