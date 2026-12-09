@@ -132,22 +132,38 @@
   }
   function device() { var ua = navigator.userAgent; return (/iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Perangkat') + ' · ' + new Date().toLocaleDateString('id-ID'); }
 
+  // [DEBUG-n7k2] test copy only: each step has a time limit and shows its number, so a hang says where it stops.
+  function limit(p, ms, label) {
+    return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error(label + ': tidak ada jawaban dalam ' + (ms / 1000) + ' detik')); }, ms); })]);
+  }
+  function dbg(t) { var d = $('dbg'); if (!d) { d = document.createElement('pre'); d.id = 'dbg'; d.style.cssText = 'white-space:pre-wrap;font-size:11px;color:#555;margin-top:10px'; $('msg').after(d); } d.textContent += t + '\n'; }
+
   $('on').addEventListener('click', function () {
     var code = keyOf($('code').value);
     if (code.length !== 6 && code.length !== 64) return say('Masukkan kode 6 karakter dari Akun saya, atau tempel link aktivasi Anda.', 'err');
-    $('on').disabled = true; say('Menunggu izin…');
-    Notification.requestPermission().then(function (p) {
+    $('on').disabled = true; say('Langkah 1/4: menunggu izin…');
+    dbg('mulai · standalone=' + standalone + ' · izin=' + Notification.permission + ' · push=' + ('PushManager' in window));
+    limit(Notification.requestPermission(), 60000, 'Langkah 1 (izin)').then(function (p) {
+      dbg('1 izin: ' + p);
       if (p !== 'granted') throw new Error('Izin notifikasi ditolak. Izinkan notifikasi untuk halaman ini di pengaturan browser, lalu coba lagi.');
-      return phoneToken();
+      say('Langkah 2/4: menyiapkan layanan notifikasi…');
+      return limit(setup(), 20000, 'Langkah 2 (layanan)');
+    }).then(function (r) {
+      dbg('2 layanan: ' + (r && r.active ? r.active.state : 'tidak aktif') + ' · scope ' + (r && r.scope));
+      say('Langkah 3/4: meminta alamat HP dari Firebase…');
+      return limit(messaging.getToken({ vapidKey: self.FIREBASE_VAPID_KEY, serviceWorkerRegistration: r }), 30000, 'Langkah 3 (Firebase)');
     }).then(function (token) {
+      dbg('3 alamat: ' + (token ? 'ada (' + token.length + ' karakter)' : 'kosong'));
       if (!token) throw new Error('HP ini belum bisa menerima notifikasi. Coba lagi.');
-      return post({ action: 'register', code: code, token: token, device: device() });
+      say('Langkah 4/4: mendaftarkan HP ke dashboard…');
+      return limit(post({ action: 'register', code: code, token: token, device: device() }), 30000, 'Langkah 4 (dashboard)');
     }).then(function (res) {
+      dbg('4 dashboard: ' + (res && res.ok ? 'ok' : (res && res.error)));
       if (!res.ok) throw new Error(res.error || 'Gagal mengaktifkan.');
       localStorage.setItem('gmsNotifOn', '1');
       $('off').classList.remove('hidden');
       say('Notifikasi aktif' + (res.name ? ' untuk ' + res.name : '') + '. Anda bisa menutup halaman ini.', 'ok');
-    }).catch(function (e) { console.warn(e); say(friendly(e), 'err'); })
+    }).catch(function (e) { console.warn(e); dbg('GAGAL: ' + (e && (e.code || '')) + ' ' + (e && (e.message || e))); say(friendly(e), 'err'); })
       .then(function () { $('on').disabled = false; });
   });
 
