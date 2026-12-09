@@ -150,8 +150,29 @@
       return limit(setup(), 20000, 'Langkah 2 (layanan)');
     }).then(function (r) {
       dbg('2 layanan: ' + (r && r.active ? r.active.state : 'tidak aktif') + ' · scope ' + (r && r.scope));
-      say('Langkah 3/4: meminta alamat HP dari Firebase…');
-      return limit(messaging.getToken({ vapidKey: self.FIREBASE_VAPID_KEY, serviceWorkerRegistration: r }), 30000, 'Langkah 3 (Firebase)');
+      // [DEBUG-n7k2] step 3 in parts: a = the phone's push sign-up, b = a new one, c = the phone's database, d = Firebase.
+      say('Langkah 3a/4: membaca langganan push HP…');
+      return limit(r.pushManager.getSubscription(), 15000, 'Langkah 3a (baca langganan)').then(function (sub) {
+        dbg('3a langganan lama: ' + (sub ? 'ada (' + String(sub.endpoint).split('/')[2] + ')' : 'tidak ada'));
+        if (sub) return sub;
+        say('Langkah 3b/4: membuat langganan push…');
+        var k = self.FIREBASE_VAPID_KEY.replace(/-/g, '+').replace(/_/g, '/'); k += '='.repeat((4 - k.length % 4) % 4);
+        var key = Uint8Array.from(atob(k), function (c) { return c.charCodeAt(0); });
+        return limit(r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), 20000, 'Langkah 3b (buat langganan)')
+          .then(function (s2) { dbg('3b langganan baru: ' + String(s2.endpoint).split('/')[2]); return s2; });
+      }).then(function () {
+        say('Langkah 3c/4: memeriksa penyimpanan HP…');
+        return limit(new Promise(function (ok, no) {
+          var q = indexedDB.open('gms-dbg-n7k2');
+          q.onsuccess = function () { q.result.close(); indexedDB.deleteDatabase('gms-dbg-n7k2'); ok('ok'); };
+          q.onerror = function () { no(q.error || new Error('indexedDB error')); };
+          q.onblocked = function () { no(new Error('indexedDB blocked')); };
+        }), 10000, 'Langkah 3c (penyimpanan)');
+      }).then(function (x) {
+        dbg('3c penyimpanan: ' + x);
+        say('Langkah 3d/4: meminta alamat HP dari Firebase…');
+        return limit(messaging.getToken({ vapidKey: self.FIREBASE_VAPID_KEY, serviceWorkerRegistration: r }), 30000, 'Langkah 3d (Firebase)');
+      });
     }).then(function (token) {
       dbg('3 alamat: ' + (token ? 'ada (' + token.length + ' karakter)' : 'kosong'));
       if (!token) throw new Error('HP ini belum bisa menerima notifikasi. Coba lagi.');
