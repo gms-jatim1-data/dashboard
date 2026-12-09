@@ -46,13 +46,17 @@
 
   <div id="ios" class="hidden">
     <h2>iPhone: tambahkan ke Layar Utama dulu</h2>
-    <p>Di iPhone, notifikasi hanya bisa aktif dari ikon di Layar Utama.</p>
+    <p>Di iPhone, notifikasi hanya bisa aktif dari ikon di Layar Utama, dan ikon itu harus ditambahkan melalui <b>Safari</b> (bukan Chrome).</p>
+    <div id="ios-safari" class="hidden">
+      <p class="msg info">Halaman ini belum terbuka di Safari. Ketuk tombol ini, lalu lanjutkan di Safari.</p>
+      <a id="to-safari" class="btn" href="#">Buka di Safari</a>
+    </div>
     <ol>
       <li>Tekan tombol <b>Bagikan</b> <img src="share-ios.png" width="18" height="18" alt="(ikon kotak dengan panah ke atas)" style="vertical-align:-3px"> di Safari.</li>
       <li>Pilih <b>Tambahkan ke Layar Utama</b>, lalu <b>Tambah</b>. Pastikan ikon <b>GMS Jatim 1</b> di Layar Utama berwarna <b>biru</b>. Ikon abu-abu tidak bisa mengaktifkan notifikasi: hapus, lalu tambahkan lagi.</li>
       <li id="ios-last">Buka <b>GMS Jatim 1</b> dari ikon di Layar Utama, lalu masukkan kode Anda di sana.</li>
     </ol>
-    <p class="msg info">Tidak ada tombol Bagikan? Halaman ini terbuka di dalam aplikasi lain (mis. Gmail atau WhatsApp). Ketuk <b>⋯</b> atau ikon kompas, pilih <b>Buka di Safari</b>.</p>
+    <p class="msg info">Tidak ada tombol Bagikan? Halaman ini terbuka di dalam aplikasi lain (mis. Gmail atau WhatsApp). <a id="to-safari2" href="#">Buka di Safari</a>, atau ketuk <b>⋯</b> atau ikon kompas, lalu pilih <b>Buka di Safari</b>.</p>
   </div>
 
   <div id="form">
@@ -91,7 +95,14 @@
   function say(text, kind) { var m = $('msg'); m.textContent = text; m.className = 'msg ' + (kind || 'info'); }
   var ready = self.FIREBASE_CONFIG && self.FIREBASE_CONFIG.apiKey && self.FIREBASE_CONFIG.apiKey.indexOf('ISI_') !== 0;
 
-  if (ios && !standalone) { $('ios').classList.remove('hidden'); $('form').classList.add('hidden'); }
+  // iPhone outside the Home Screen app (owner, 2026-12-09): only Safari adds the blue icon here. In Chrome, Firefox, Edge
+  // or an app's built-in browser, one tap re-opens this same page (with its key) in Safari: x-safari-https:// (iOS 17+).
+  var notSafari = ios && (/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|YaBrowser|GSA\/|FBAN|FBAV|Instagram|Line\/|MicroMessenger|Twitter/.test(navigator.userAgent) || !/Safari\//.test(navigator.userAgent));
+  if (ios && !standalone) {
+    $('ios').classList.remove('hidden'); $('form').classList.add('hidden');
+    $('to-safari').href = $('to-safari2').href = 'x-safari-' + location.href;
+    if (notSafari) $('ios-safari').classList.remove('hidden');
+  }
   else if (!supported) { $('form').classList.add('hidden'); say('Browser ini tidak mendukung notifikasi. Di Android, buka halaman ini di Chrome.', 'err'); }
   else if (!ready) { $('on').disabled = true; say('Notifikasi belum disiapkan oleh admin.', 'err'); }
   if (supported && Notification.permission === 'granted' && localStorage.getItem('gmsNotifOn') === '1') {
