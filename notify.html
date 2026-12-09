@@ -67,6 +67,8 @@
       <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
     </div>
     <p id="personal" class="msg info hidden">Link ini khusus untuk Anda. Tinggal ketuk tombol di bawah, lalu pilih <b>Izinkan</b>.</p>
+    <p id="group" class="msg info hidden">Masuk dengan username dan PIN Anda. Setelah itu notifikasi langsung bisa diaktifkan.</p>
+    <a id="go" class="btn hidden" href="./?notif=1">Masuk &amp; aktifkan</a>
     <button id="on" type="button">Aktifkan notifikasi</button>
     <button id="off" type="button" class="light hidden">Matikan di HP ini</button>
   </div>
@@ -88,6 +90,11 @@
   var given = q.get('k') ? keyOf(q.get('k')) : '';
   var personal = given.length === 64;
   if (given) $('code').value = given;
+  // The link for WhatsApp groups (?g=1, owner 2026-12-09): no key; the person signs in to the dashboard (in the app),
+  // which then brings them back here with a fresh code of their own (Index.html ?notif=1, NotifPage notifActivateNow).
+  var group = q.get('g') === '1' && !given;
+  if (group) { $('codebox').classList.add('hidden'); $('on').classList.add('hidden'); $('group').classList.remove('hidden'); $('go').classList.remove('hidden');
+    $('ios-last').innerHTML = 'Buka <b>GMS Jatim 1</b> dari ikon biru di Layar Utama, lalu ketuk <b>Masuk &amp; aktifkan</b>.'; }
   if (personal) { $('codebox').classList.add('hidden'); $('personal').classList.remove('hidden');
     $('ios-last').innerHTML = 'Buka <b>GMS Jatim 1</b> dari ikon biru di Layar Utama, lalu ketuk <b>Aktifkan notifikasi</b>. Saat pop-up notifikasi dari iOS muncul, pilih <b>Izinkan</b> (Allow). Link Anda sudah tersimpan di ikon itu.'; }
   var ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
