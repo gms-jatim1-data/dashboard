@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Input PC · GMS Jatim 1</title>
+<meta property="og:title" content="Input PC · GMS Jatim 1">
+<meta property="og:description" content="Untuk internal GMS Jatim 1.">
+<meta name="theme-color" content="#00408C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Input PC">
+<!--
+  Input PC on its own (owner, 2026-12-09): the same as ../index.html, but the dashboard opens with ?pc=1, which shows only
+  the Input PC form (PcPage.html). It shares the sign-in kept by ../index.html (same address, same storage), and added
+  to the Home Screen it is its own icon, "Input PC". Notes from ../index.html:
+  The short address of the GMS Jatim 1 Dashboard (owner, 2026-11-13), and since 2026-12-09 the Home Screen app itself.
+  It shows the Apps Script web app inside this page (instead of forwarding to it), so:
+   - the Home Screen icon is always the blue one with notifications, whichever page of this address was added;
+   - the dashboard stays inside the app on iPhone (a forwarded page left the app and lost its sign-in at every start);
+   - the sign-in is also kept here, in this page's own storage: the dashboard sends it with postMessage (Index.html
+     wrapPost) and asks for it back when it starts.
+  Everything after the address (?t=…, ?s=…, ?i=…) goes to the web app, so invitation, sign-up and WhatsApp links work.
+  If the web app ever gets a NEW deployment (a new address), change APP below, GMS_APP_URL in firebase-config.js and
+  WEB_APP_URL in the Apps Script project (Auth.js).
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #00408C; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #F3F6FA; }
+  .card { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
+    font-family: Montserrat, 'Segoe UI', Helvetica, Arial, sans-serif; text-align: center; color: #fff; }
+  .card a { color: #fff; font-weight: 700; }
+</style>
+</head>
+<body>
+<noscript><div class="card"><p>GMS Jatim 1 Dashboard butuh JavaScript. <a href="https://script.google.com/macros/s/AKfycbyk8rudsi8LQ0E3rMVddyncuIsXM6Mimtl7fHBxF61U4CM58_S6eHKek7AioSk8-EhwAQ/exec">Buka dashboard</a></p></div></noscript>
+<iframe id="app" title="GMS Jatim 1 Dashboard" allow="clipboard-read; clipboard-write"></iframe>
+<script>
+  var APP = 'https://script.google.com/macros/s/AKfycbyk8rudsi8LQ0E3rMVddyncuIsXM6Mimtl7fHBxF61U4CM58_S6eHKek7AioSk8-EhwAQ/exec';
+  var LIVE = 'https://gms-jatim1-data.github.io/dashboard/'; // links the web app makes point here
+  var BASE = new URL('../', location.href).href;              // the dashboard's own address (this page is its pc/ folder)
+  var KEY = 'gmsSession';
+  function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function set(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} }
+
+  // Always ?pc=1 (anything else the link carries comes after it).
+  document.getElementById('app').src = APP + '?pc=1' + (location.search ? '&' + location.search.slice(1) : '') + location.hash;
+  // The link's ?t= / ?i= … went to the web app; the address bar keeps the plain address, so a reload starts clean.
+  if (location.search || location.hash) try { history.replaceState(null, '', BASE + 'pc/'); } catch (e) {}
+
+  // Messages from the dashboard (its inner Google frame only): hello → its saved sign-in; session → keep it; open → a
+  // page of this address in the app itself (notify.html to turn notifications on).
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) return;
+    var m = e.data;
+    if (!m || m.gms !== 1) return;
+    if (m.type === 'hello') e.source.postMessage({ gms: 1, type: 'session', token: get() }, e.origin);
+    else if (m.type === 'session') set(typeof m.token === 'string' && m.token.length < 2000 ? m.token : null);
+    else if (m.type === 'open' && typeof m.url === 'string') {
+      var url = m.url.indexOf(LIVE) === 0 ? BASE + m.url.slice(LIVE.length) : m.url;
+      if (url.indexOf(BASE) === 0) location.href = url;
+    }
+  });
+
+</script>
+</body>
+</html>
