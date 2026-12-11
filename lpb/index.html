@@ -47,8 +47,16 @@
   function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function set(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} }
 
+  // "Pasang di Layar Utama" (owner, 2026-12-11): opened with ?pasang=1 outside the Home Screen app, the guide (../pasang.js)
+  // shows first and the dashboard starts only when the person skips it. The address is set back to the plain lpb/ below,
+  // so the icon added from here opens Input LPB, never the guide.
+  var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var hash = location.hash; // kept: the address is cleaned below
+  var params = location.search.slice(1).split('&').filter(function (p) { return p && p !== 'pasang=1'; });
+  var guide = !standalone && params.length !== location.search.slice(1).split('&').filter(Boolean).length;
   // Always ?lpb=1 (anything else the link carries comes after it).
-  document.getElementById('app').src = APP + '?lpb=1' + (location.search ? '&' + location.search.slice(1) : '') + location.hash;
+  function startApp() { document.getElementById('app').src = APP + '?lpb=1' + (params.length ? '&' + params.join('&') : '') + hash; }
+  if (!guide) startApp();
   // The link's ?t= / ?i= … went to the web app; the address bar keeps the plain address, so a reload starts clean.
   if (location.search || location.hash) try { history.replaceState(null, '', BASE + 'lpb/'); } catch (e) {}
 
@@ -67,5 +75,7 @@
   });
 
 </script>
+<script src="../pasang.js"></script>
+<script>if (guide && window.gmsPasang) gmsPasang({ name: 'Input LPB', link: BASE + 'lpb/?pasang=1', open: startApp }); else if (guide) startApp();</script>
 </body>
 </html>
