@@ -123,6 +123,12 @@
   function limit(p, ms, err) {
     return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error(err)); }, ms); })]);
   }
+  // Owner, 2026-12-12 (two new Samsung phones): since Chrome 155 the Android prompt is small and goes away by itself;
+  // unanswered, the page gets 'default'. That was shown as "ditolak", people tapped again, and Chrome then blocked the
+  // site ("Diblokir secara otomatis"). Now 'default' and 'denied' have their own messages, and an Izinkan given later
+  // (Chrome's site menu) finishes the activation by itself.
+  var BLOCKED = 'Notifikasi untuk halaman ini diblokir oleh Chrome. Buka izinnya dulu: ketuk ikon di kiri alamat situs › Izin › Notifikasi › Izinkan. Atau: Chrome ⋮ › Setelan › Setelan situs › Semua situs › gms-jatim1-data.github.io › Hapus & reset. Lalu muat ulang halaman ini dan ketuk Aktifkan notifikasi.';
+  var UNANSWERED = 'Izin notifikasi belum dipilih. Setelah Anda mengetuk Aktifkan notifikasi, Chrome menampilkan pertanyaan kecil (biasanya di bagian bawah layar). Ketuk Izinkan sebelum pertanyaan itu hilang. Silakan ketuk Aktifkan notifikasi lagi.';
   var NO_ANSWER = 'HP ini tidak mendapat jawaban dari layanan notifikasi. Biasanya jaringan Wi-Fi memblokirnya: matikan Wi-Fi, pakai data seluler, lalu ketuk Aktifkan notifikasi lagi. Setelah aktif, Wi-Fi boleh dinyalakan lagi.';
   function setup() {
     if (!messaging) { firebase.initializeApp(self.FIREBASE_CONFIG); messaging = firebase.messaging(); }
@@ -148,7 +154,8 @@
     if (/push service|token-subscribe-failed|token-unsubscribe-failed|Registration failed|no active Service Worker|subscribe/i.test(m)) {
       return 'HP ini belum bisa mendaftar notifikasi. Coba: (1) buka link di aplikasi Chrome (bukan di dalam WhatsApp / Gmail), (2) perbarui Chrome dan Layanan Google Play, (3) matikan Penghemat Baterai / Data, lalu ketuk Aktifkan lagi. HP tanpa layanan Google (mis. Huawei baru) tidak bisa menerima notifikasi ini.';
     }
-    if (/permission-blocked|permission-default|denied/i.test(m)) return 'Izin notifikasi ditolak. Izinkan notifikasi untuk halaman ini di pengaturan Chrome (ikon gembok › Izin › Notifikasi), lalu coba lagi.';
+    if (m.indexOf(BLOCKED) >= 0 || /permission-blocked|denied/i.test(m)) return BLOCKED;
+    if (m.indexOf(UNANSWERED) >= 0 || /permission-default/i.test(m)) return UNANSWERED;
     if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Koneksi internet terputus. Periksa internet, lalu coba lagi.';
     return e && e.message ? e.message : String(e);
   }
@@ -158,12 +165,13 @@
   }
   function device() { var ua = navigator.userAgent; return (/iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Perangkat') + ' · ' + new Date().toLocaleDateString('id-ID'); }
 
-  $('on').addEventListener('click', function () {
-    var code = keyOf($('code').value);
-    if (code.length !== 6 && code.length !== 64) return say('Masukkan kode 6 karakter dari Akun saya, atau tempel link aktivasi Anda.', 'err');
-    $('on').disabled = true; say('Menunggu izin…');
-    limit(Notification.requestPermission(), 120000, 'Izin notifikasi belum dijawab. Ketuk Aktifkan notifikasi lagi, lalu pilih Izinkan.').then(function (p) {
-      if (p !== 'granted') throw new Error('Izin notifikasi ditolak. Izinkan notifikasi untuk halaman ini di pengaturan browser, lalu coba lagi.');
+  var busy = false;
+  // Permission given → phone address → sign-up. ask: call requestPermission (a tap) or not (permission already granted).
+  function activate(code, ask) {
+    busy = true; $('on').disabled = true; say(ask ? 'Menunggu izin… Ketuk Izinkan pada pertanyaan dari Chrome.' : 'Izin diberikan. Mengaktifkan…');
+    (ask ? limit(Notification.requestPermission(), 120000, UNANSWERED) : Promise.resolve('granted')).then(function (p) {
+      if (p === 'denied') throw new Error(BLOCKED);
+      if (p !== 'granted') throw new Error(UNANSWERED);
       return phoneToken();
     }).then(function (token) {
       if (!token) throw new Error('HP ini belum bisa menerima notifikasi. Coba lagi.');
@@ -175,8 +183,28 @@
       say('Notifikasi aktif' + (res.name ? ' untuk ' + res.name : '') + '. Anda bisa menutup halaman ini.' +
         (ios ? ' Memakai Mode Fokus? Tambahkan GMS Jatim 1 ke aplikasi yang diizinkan (Pengaturan › Fokus), agar pengingat tetap muncul.' : ''), 'ok');
     }).catch(function (e) { console.warn(e); say(friendly(e), 'err'); })
-      .then(function () { $('on').disabled = false; });
+      .then(function () { busy = false; $('on').disabled = false; });
+  }
+  function codeOk() { var c = keyOf($('code').value); return c.length === 6 || c.length === 64 ? c : ''; }
+
+  $('on').addEventListener('click', function () {
+    var code = codeOk();
+    if (!code) return say('Masukkan kode 6 karakter dari Akun saya, atau tempel link aktivasi Anda.', 'err');
+    // Already blocked: Chrome would not show a prompt at all, so say how to unblock instead.
+    if (supported && Notification.permission === 'denied') return say(BLOCKED, 'err');
+    activate(code, true);
   });
+
+  // Izinkan given later from Chrome's site menu (no new prompt): finish the activation by itself (Chrome's advice).
+  if (supported && navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'notifications' }).then(function (st) {
+      st.onchange = function () {
+        if (st.state !== 'granted' || busy || localStorage.getItem('gmsNotifOn') === '1') return;
+        var code = codeOk();
+        if (code) activate(code, false); else say('Izin notifikasi sudah diberikan. Isi kode aktivasi, lalu ketuk Aktifkan notifikasi.', 'ok');
+      };
+    }).catch(function () {});
+  }
 
   $('off').addEventListener('click', function () {
     $('off').disabled = true;
