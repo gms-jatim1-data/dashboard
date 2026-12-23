@@ -60,10 +60,19 @@
   // The link's ?t= / ?i= … went to the web app; the address bar keeps the plain address, so a reload starts clean.
   if (location.search || location.hash) try { history.replaceState(null, '', BASE + 'lpb/'); } catch (e) {}
 
+  // Only a window inside this page's own dashboard frame may ask (owner, 2026-12-23): any Apps Script page on the internet
+  // has a googleusercontent.com address too, so the address alone let a stranger's page ask for the saved sign-in.
+  function fromApp(w) {
+    var app = document.getElementById('app').contentWindow;
+    for (var i = 0; w && i < 6; i++) { if (w === app) return true; if (w === w.parent) return false; w = w.parent; }
+    return false;
+  }
+
   // Messages from the dashboard (its inner Google frame only): hello → its saved sign-in; session → keep it; open → a
   // page of this address in the app itself (notify.html to turn notifications on).
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) return;
+    if (!fromApp(e.source)) return;
     var m = e.data;
     if (!m || m.gms !== 1) return;
     if (m.type === 'hello') e.source.postMessage({ gms: 1, type: 'session', token: get() }, e.origin);
